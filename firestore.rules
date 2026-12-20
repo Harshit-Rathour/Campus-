@@ -1,0 +1,457 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isValidId(id) { return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isStrLen(val, minLen, maxLen) { return val is string && val.size() >= minLen && val.size() <= maxLen; }
+    function isBootstrappedAdmin() {
+      return isVerified() &&
+        request.auth.token.email == 'harshitrathourpk@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(d) {
+      return d.keys().hasAll([
+          'uid', 'fullName', 'initials', 'enrollment', 'course', 'year',
+          'department', 'designation', 'hostel', 'city', 'bio', 'role',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'uid', 'fullName', 'initials', 'enrollment', 'course', 'year',
+          'department', 'designation', 'hostel', 'city', 'bio', 'role',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.uid) &&
+        isStrLen(d.fullName, 2, 80) &&
+        isStrLen(d.initials, 1, 4) &&
+        isStrLen(d.enrollment, 0, 40) &&
+        isStrLen(d.course, 0, 40) &&
+        isStrLen(d.year, 0, 20) &&
+        isStrLen(d.department, 0, 60) &&
+        isStrLen(d.designation, 0, 60) &&
+        isStrLen(d.hostel, 0, 80) &&
+        isStrLen(d.city, 0, 80) &&
+        isStrLen(d.bio, 0, 400) &&
+        d.role in ['student', 'admin'] &&
+        d.status in ['Active', 'Pending', 'Suspended'] &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidPrivateContact(d) {
+      return d.keys().hasAll(['uid', 'email', 'phone', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt']) &&
+        isValidId(d.uid) &&
+        isStrLen(d.email, 3, 120) &&
+        isStrLen(d.phone, 0, 20) &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(d) {
+      return d.keys().hasAll([
+          'uid', 'emailNotify', 'smsNotify', 'statusNotify', 'weeklySummary',
+          'showPhone', 'anonymousReport', 'theme', 'fontSize', 'language',
+          'issuesPerPage', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'uid', 'emailNotify', 'smsNotify', 'statusNotify', 'weeklySummary',
+          'showPhone', 'anonymousReport', 'theme', 'fontSize', 'language',
+          'issuesPerPage', 'updatedAt'
+        ]) &&
+        isValidId(d.uid) &&
+        d.emailNotify is bool &&
+        d.smsNotify is bool &&
+        d.statusNotify is bool &&
+        d.weeklySummary is bool &&
+        d.showPhone is bool &&
+        d.anonymousReport is bool &&
+        d.theme in ['light', 'dark'] &&
+        d.fontSize in ['small', 'medium', 'large'] &&
+        d.language in ['English', 'Hindi'] &&
+        d.issuesPerPage in ['5', '10', '20'] &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(d) {
+      return d.keys().hasAll(['uid', 'fullName', 'staffId', 'department', 'designation', 'createdAt']) &&
+        d.keys().hasOnly(['uid', 'fullName', 'staffId', 'department', 'designation', 'createdAt']) &&
+        isValidId(d.uid) &&
+        isStrLen(d.fullName, 2, 80) &&
+        isStrLen(d.staffId, 0, 40) &&
+        isStrLen(d.department, 0, 60) &&
+        isStrLen(d.designation, 0, 60) &&
+        d.createdAt is timestamp;
+    }
+
+    function isValidAdminRequest(d) {
+      return d.keys().hasAll([
+          'uid', 'fullName', 'staffId', 'department', 'designation',
+          'reason', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'uid', 'fullName', 'staffId', 'department', 'designation',
+          'reason', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.uid) &&
+        isStrLen(d.fullName, 2, 80) &&
+        isStrLen(d.staffId, 2, 40) &&
+        isStrLen(d.department, 2, 60) &&
+        isStrLen(d.designation, 2, 60) &&
+        isStrLen(d.reason, 5, 400) &&
+        d.status in ['Pending', 'Approved', 'Rejected'] &&
+        isStrLen(d.adminNote, 0, 300) &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidIssue(d) {
+      return d.keys().hasAll([
+          'issueCode', 'ownerId', 'studentName', 'studentInitials',
+          'studentEnrollment', 'anonymous', 'showPhone', 'title',
+          'category', 'priority', 'building', 'room', 'location',
+          'description', 'attachmentName', 'status', 'adminNote',
+          'assignedTo', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'issueCode', 'ownerId', 'studentName', 'studentInitials',
+          'studentEnrollment', 'anonymous', 'showPhone', 'title',
+          'category', 'priority', 'building', 'room', 'location',
+          'description', 'attachmentName', 'status', 'adminNote',
+          'assignedTo', 'createdAt', 'updatedAt'
+        ]) &&
+        isStrLen(d.issueCode, 3, 20) &&
+        d.issueCode.matches('^CC-[0-9]{3,8}$') &&
+        isValidId(d.ownerId) &&
+        isStrLen(d.studentName, 1, 80) &&
+        isStrLen(d.studentInitials, 1, 4) &&
+        isStrLen(d.studentEnrollment, 0, 40) &&
+        d.anonymous is bool &&
+        d.showPhone is bool &&
+        isStrLen(d.title, 3, 120) &&
+        d.category in ['Electrical', 'Water Supply', 'Cleanliness', 'Classroom', 'Laboratory', 'Library', 'Washroom', 'Internet', 'Furniture', 'Other'] &&
+        d.priority in ['Low', 'Medium', 'High', 'Critical'] &&
+        isStrLen(d.building, 2, 60) &&
+        isStrLen(d.room, 0, 60) &&
+        isStrLen(d.location, 2, 130) &&
+        isStrLen(d.description, 5, 1200) &&
+        isStrLen(d.attachmentName, 0, 160) &&
+        d.status in ['Pending', 'Under Review', 'In Progress', 'Resolved'] &&
+        isStrLen(d.adminNote, 0, 500) &&
+        isStrLen(d.assignedTo, 0, 80) &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidIssueEvent(d) {
+      return d.keys().hasAll([
+          'issueId', 'actorId', 'actorName', 'actorRole', 'status', 'note', 'createdAt'
+        ]) &&
+        d.keys().hasOnly([
+          'issueId', 'actorId', 'actorName', 'actorRole', 'status', 'note', 'createdAt'
+        ]) &&
+        isValidId(d.issueId) &&
+        isValidId(d.actorId) &&
+        isStrLen(d.actorName, 1, 80) &&
+        d.actorRole in ['student', 'admin'] &&
+        d.status in ['Pending', 'Under Review', 'In Progress', 'Resolved'] &&
+        isStrLen(d.note, 1, 400) &&
+        d.createdAt is timestamp;
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll([
+          'userId', 'issueId', 'issueCode', 'title', 'message', 'type', 'read', 'createdAt'
+        ]) &&
+        d.keys().hasOnly([
+          'userId', 'issueId', 'issueCode', 'title', 'message', 'type', 'read', 'createdAt'
+        ]) &&
+        isValidId(d.userId) &&
+        isStrLen(d.issueId, 0, 128) &&
+        isStrLen(d.issueCode, 0, 20) &&
+        isStrLen(d.title, 2, 100) &&
+        isStrLen(d.message, 2, 300) &&
+        d.type in ['info', 'status', 'admin', 'resolved'] &&
+        d.read is bool &&
+        d.createdAt is timestamp;
+    }
+
+    // ---------- /users/{userId} ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && incoming().role == 'student' && incoming().status == 'Active') ||
+          isAdmin()
+        );
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'initials', 'enrollment', 'course', 'year',
+              'department', 'designation', 'hostel', 'city', 'bio', 'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'initials', 'enrollment', 'course', 'year',
+              'department', 'designation', 'hostel', 'city', 'bio',
+              'role', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // PII isolation subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'contact' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'contact' &&
+          isValidPrivateContact(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isAdmin());
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'contact' &&
+          isValidPrivateContact(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']) &&
+          (isOwner(userId) || isAdmin());
+        allow delete: if isValidId(userId) && docId == 'contact' && isAdmin();
+      }
+
+      // User preferences subcollection
+      match /settings/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'preferences' && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'preferences' &&
+          isOwner(userId) &&
+          isValidUserSettings(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'preferences' &&
+          isOwner(userId) &&
+          isValidUserSettings(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'emailNotify', 'smsNotify', 'statusNotify', 'weeklySummary',
+            'showPhone', 'anonymousReport', 'theme', 'fontSize', 'language',
+            'issuesPerPage', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // ---------- /admins/{adminUid} ----------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminRecord(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() && isValidAdminRecord(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'staffId', 'department', 'designation']);
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // ---------- /adminRequests/{requestId} ----------
+    match /adminRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(requestId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(requestId) &&
+        isOwner(requestId) &&
+        isValidAdminRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(requestId) &&
+        isValidAdminRequest(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(requestId) &&
+            existing().status == 'Pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'staffId', 'department', 'designation', 'reason', 'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(requestId) && (isOwner(requestId) || isAdmin());
+    }
+
+    // ---------- /issues/{issueId} ----------
+    match /issues/{issueId} {
+      allow get: if isValidId(issueId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isSignedIn() && existing().ownerId == request.auth.uid
+      );
+
+      allow create: if isVerified() &&
+        isValidId(issueId) &&
+        isValidIssue(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().adminNote == '' &&
+        incoming().assignedTo == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(issueId) &&
+        isValidIssue(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().issueCode == existing().issueCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'Resolved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'priority', 'building', 'room',
+              'location', 'description', 'attachmentName',
+              'anonymous', 'showPhone', 'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'priority', 'adminNote', 'assignedTo', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(issueId) && (
+        isAdmin() ||
+        (isVerified() && existing().ownerId == request.auth.uid && existing().status == 'Pending')
+      );
+
+      // Timeline events subcollection (Master Gate checks parent issue, supports atomic batch creation via existsAfter/getAfter)
+      match /events/{eventId} {
+        function parentIssue() {
+          return get(/databases/$(database)/documents/issues/$(issueId)).data;
+        }
+        function parentIssueAfter() {
+          return getAfter(/databases/$(database)/documents/issues/$(issueId)).data;
+        }
+        function canAccessParentIssue() {
+          return isAdmin() || (isSignedIn() && parentIssue().ownerId == request.auth.uid);
+        }
+
+        allow get: if isValidId(issueId) && isValidId(eventId) && canAccessParentIssue();
+        allow list: if isValidId(issueId) && canAccessParentIssue();
+
+        allow create: if isVerified() &&
+          isValidId(issueId) &&
+          isValidId(eventId) &&
+          isValidIssueEvent(incoming()) &&
+          incoming().issueId == issueId &&
+          incoming().actorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/issues/$(issueId)) &&
+          (
+            (isAdmin() && incoming().actorRole == 'admin') ||
+            (parentIssueAfter().ownerId == request.auth.uid && incoming().actorRole == 'student' && incoming().status == 'Pending')
+          );
+
+        allow update: if false;
+        allow delete: if isValidId(issueId) && isValidId(eventId) && isAdmin();
+      }
+    }
+
+    // ---------- /notifications/{notificationId} ----------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isSignedIn() && existing().userId == request.auth.uid
+      );
+
+      allow create: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          incoming().userId == request.auth.uid
+        );
+
+      allow update: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow delete: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+    }
+  }
+}

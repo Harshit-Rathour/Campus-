@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Public/summary user account profile without sensitive contact PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "enrollment": { "type": "string", "maxLength": 40 },
+        "course": { "type": "string", "maxLength": 40 },
+        "year": { "type": "string", "maxLength": 20 },
+        "department": { "type": "string", "maxLength": 60 },
+        "designation": { "type": "string", "maxLength": 60 },
+        "hostel": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "status": { "type": "string", "enum": ["Active", "Pending", "Suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "initials", "enrollment", "course", "year", "department", "designation", "hostel", "city", "bio", "role", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "User Private Contact",
+      "description": "Isolated PII contact details strictly accessible to the user or admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "User Settings",
+      "description": "Notification, appearance, and privacy preferences owned by a user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emailNotify": { "type": "boolean" },
+        "smsNotify": { "type": "boolean" },
+        "statusNotify": { "type": "boolean" },
+        "weeklySummary": { "type": "boolean" },
+        "showPhone": { "type": "boolean" },
+        "anonymousReport": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "fontSize": { "type": "string", "enum": ["small", "medium", "large"] },
+        "language": { "type": "string", "enum": ["English", "Hindi"] },
+        "issuesPerPage": { "type": "string", "enum": ["5", "10", "20"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "emailNotify", "smsNotify", "statusNotify", "weeklySummary", "showPhone", "anonymousReport", "theme", "fontSize", "language", "issuesPerPage", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Trusted administrator membership registry used for RBAC checks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "staffId": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 60 },
+        "designation": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "staffId", "department", "designation", "createdAt"]
+    },
+    "AdminRequest": {
+      "title": "Admin Request",
+      "description": "Pending request for admin access reviewed by existing administrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "staffId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "staffId", "department", "designation", "reason", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "Issue": {
+      "title": "Campus Issue",
+      "description": "Student-submitted campus complaint or maintenance report without inline contact PII.",
+      "type": "object",
+      "properties": {
+        "issueCode": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^CC-[0-9]{3,8}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "studentInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "studentEnrollment": { "type": "string", "maxLength": 40 },
+        "anonymous": { "type": "boolean" },
+        "showPhone": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Electrical", "Water Supply", "Cleanliness", "Classroom", "Laboratory", "Library", "Washroom", "Internet", "Furniture", "Other"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "building": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "room": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 130 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Pending", "Under Review", "In Progress", "Resolved"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "assignedTo": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["issueCode", "ownerId", "studentName", "studentInitials", "studentEnrollment", "anonymous", "showPhone", "title", "category", "priority", "building", "room", "location", "description", "attachmentName", "status", "adminNote", "assignedTo", "createdAt", "updatedAt"]
+    },
+    "IssueEvent": {
+      "title": "Issue Timeline Event",
+      "description": "Immutable timeline audit entry for a campus issue.",
+      "type": "object",
+      "properties": {
+        "issueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorRole": { "type": "string", "enum": ["student", "admin"] },
+        "status": { "type": "string", "enum": ["Pending", "Under Review", "In Progress", "Resolved"] },
+        "note": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["issueId", "actorId", "actorName", "actorRole", "status", "note", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Status update or administrative alert delivered to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issueId": { "type": "string", "maxLength": 128 },
+        "issueCode": { "type": "string", "maxLength": 20 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "type": { "type": "string", "enum": ["info", "status", "admin", "resolved"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "issueId", "issueCode", "title", "message", "type", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User summary profile documents restricted to owner and admins."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Private PII contact document (email, phone) restricted to owner and admins."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User preferences (notifications, theme, privacy) restricted to owner."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator allowlist documents for RBAC."
+    },
+    "/adminRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AdminRequest" },
+      "description": "Applications for admin access reviewed by existing administrators."
+    },
+    "/issues/{issueId}": {
+      "schema": { "$ref": "#/entities/Issue" },
+      "description": "Campus complaints and maintenance issues."
+    },
+    "/issues/{issueId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/IssueEvent" },
+      "description": "Timeline events for each campus issue."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications for students and administrators."
+    }
+  }
+}
